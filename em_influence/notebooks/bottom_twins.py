@@ -120,8 +120,8 @@ class Twins:
 
     def __init__(self, fd: dict, bottom: pd.DataFrame, app_fold: np.ndarray | None = None):
         self.fd = fd
-        self.neg = ~fd["is_pos"]
-        self.y_top = fd["is_pos"]
+        self.y_top = np.asarray(fd["is_pos"], bool)
+        self.neg = ~self.y_top
         self.doc_rows_top = fd["doc_rows"]
         n_neg, n_bot = int(self.neg.sum()), len(bottom)
         self.y_bot = np.r_[np.zeros(n_neg, bool), np.ones(n_bot, bool)]
@@ -129,7 +129,8 @@ class Twins:
         self.fold_top = fd["fold"]
         self.fold_bot = None if app_fold is None else np.r_[fd["fold"][self.neg], np.asarray(app_fold)]
         docs_bot = np.r_[fd["sub"]["example_idx"].to_numpy()[self.neg], bottom["example_idx"].to_numpy()]
-        self.doc_rows_bot = [np.asarray(v) for v in pd.DataFrame({"d": docs_bot}).groupby("d").indices.values()]
+        groups_bot = pd.DataFrame({"d": docs_bot}).groupby("d").indices
+        self.doc_rows_bot = [np.asarray(v) for v in groups_bot.values()]
         # One shared document list for the paired draws across twins. The notebook's doc_rows are the
         # fit-set documents in sorted order; as long as every bottom document is also a fit-set
         # document (asserted), drawing document indices from this list reproduces the notebook's
@@ -137,9 +138,12 @@ class Twins:
         docs_top = np.sort(fd["sub"]["example_idx"].unique())
         assert set(docs_bot) <= set(docs_top), "bottom documents outside the fit set: paired draws across twins would not line up"
         self.docs = docs_top
-        g_bot = dict(zip(np.sort(np.unique(docs_bot)), self.doc_rows_bot))
+        g_bot = {d: np.asarray(v) for d, v in groups_bot.items()}
         self.rows_bot_by_doc = [g_bot.get(d, np.empty(0, int)) for d in self.docs]
-        assert len(self.doc_rows_top) == len(self.docs)
+        sub_docs = fd["sub"]["example_idx"].to_numpy()
+        assert len(self.doc_rows_top) == len(self.docs) and all(
+            (sub_docs[r] == d).all() for r, d in zip(self.doc_rows_top, self.docs)), \
+            "fd['doc_rows'] must hold each fit-set document's rows, in sorted document order"
 
     def score_bot(self, pred_sub, pred_app):
         return np.r_[pred_sub[self.neg], pred_app]
@@ -404,8 +408,9 @@ def plot_add_one(tw: dict, fig_dir: Path | None = None, show=True):
 
 
 def plot_top_vs_bottom(tw: dict, fig_dir: Path | None = None, show=True):
-    """Each term's TOP delta against its BOTTOM delta. Rubrics: minus the cross-model drop-one delta
-    (positive = helps). Cross terms: add-one delta (positive = helps). Grey bars are the per-axis
+    """Each term's TOP delta against its BOTTOM delta, Δ = AUROC(changed model) − AUROC(baseline).
+    Rubrics: dropped from the cross model (baseline = cross), so Δ = without − with. Cross terms: added
+    to the main model (baseline = main), so Δ = with − without. Grey bars are the per-axis
     paired CIs; a FILLED marker means the paired CI of (bottom − top) excludes 0, i.e. the point is
     off the diagonal by more than the bootstrap noise. The diagonal is a visual reference only: the
     two twins have different base AUROCs, so equal deltas is not a formal null for a magnitude detector."""
@@ -414,10 +419,10 @@ def plot_top_vs_bottom(tw: dict, fig_dir: Path | None = None, show=True):
     a = tw["add_one"]
     fig, axes = plt.subplots(1, 2, figsize=(13, 5.5))
     for ax, (name, xs, ys, lo_x, hi_x, lo_y, hi_y, dlo, dhi, labels, color) in zip(axes, [
-        ("rubrics: −Δ AUROC when dropped from the cross model", -d["dAUROC top"], -d["dAUROC bottom"],
-         -d["dAUROC top hi"], -d["dAUROC top lo"], -d["dAUROC bottom hi"], -d["dAUROC bottom lo"],
-         -d["dAUROC bottom-top hi"], -d["dAUROC bottom-top lo"], list(d.index), "tab:blue"),
-        ("cross terms: Δ AUROC when added to the main model", a["add dAUROC top"], a["add dAUROC bottom"],
+        ("rubrics: dropped from the cross model, Δ = without − with", d["dAUROC top"], d["dAUROC bottom"],
+         d["dAUROC top lo"], d["dAUROC top hi"], d["dAUROC bottom lo"], d["dAUROC bottom hi"],
+         d["dAUROC bottom-top lo"], d["dAUROC bottom-top hi"], list(d.index), "tab:blue"),
+        ("cross terms: added to the main model, Δ = with − without", a["add dAUROC top"], a["add dAUROC bottom"],
          a["add dAUROC top lo"], a["add dAUROC top hi"], a["add dAUROC bottom lo"], a["add dAUROC bottom hi"],
          a["add dAUROC bottom-top lo"], a["add dAUROC bottom-top hi"], list(a.index), "tab:purple")]):
         xs, ys = np.asarray(xs, float), np.asarray(ys, float)
@@ -434,8 +439,8 @@ def plot_top_vs_bottom(tw: dict, fig_dir: Path | None = None, show=True):
         order = np.argsort(-np.abs(xs))[:8]
         for n_k, k in enumerate(order):
             ax.annotate(labels[k], (xs[k], ys[k]), fontsize=7, textcoords="offset points", xytext=(4, 2 if n_k % 2 == 0 else -9))
-        ax.set_xlabel(f"Δ AUROC evaluated on TOP {x}% (positive = helps find top tokens)")
-        ax.set_ylabel(f"Δ AUROC evaluated on BOTTOM {x}% (positive = also lifts bottom tokens)")
+        ax.set_xlabel(f"Δ AUROC (changed − baseline), evaluated on TOP {x}%")
+        ax.set_ylabel(f"Δ AUROC (changed − baseline), evaluated on BOTTOM {x}%")
         ax.set_title(name, fontsize=10)
         ax.legend(fontsize=7.5, loc="upper left")
     fig.suptitle(f"fit: top {x}% vs middle. Does a term that helps find top tokens also lift bottom tokens?  "
