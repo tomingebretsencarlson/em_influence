@@ -22,9 +22,11 @@ skip = ("torch", "torchvision", "torchaudio", "vllm", "transformers", "pydantic"
         "bergson", "snakemake", "trl", "peft", "bitsandbytes", "accelerate")
 open("/workspace/req.txt", "w").write("\n".join(d for d in deps if re.split(r"[<>=\[ ]", d)[0] not in skip) + "\n")
 EOF
-# constrain every package the image ships to its installed version: pip may add packages, never upgrade them
-python3 -m pip freeze --exclude-editable 2>/dev/null | grep -v '^-e\|@' > /workspace/constraints.txt
-python3 -m pip install -q --root-user-action=ignore -c /workspace/constraints.txt -r /workspace/req.txt
+# pin the image's core stack so pip adds packages but never upgrades these (datasets >= 5.1 wants a newer hub)
+python3 -m pip freeze 2>/dev/null | grep -i -E '^(huggingface[-_]hub|transformers|tokenizers|torch|torchvision|torchaudio|vllm|pydantic|numpy)==' > /workspace/constraints.txt
+echo "requirements:"; cat /workspace/req.txt; echo "constraints:"; cat /workspace/constraints.txt
+python3 -m pip install --root-user-action=ignore --progress-bar off -c /workspace/constraints.txt -r /workspace/req.txt 2>&1 | grep -v -E 'already satisfied|^\s*$'
+test "${PIPESTATUS[0]}" -eq 0
 python3 -m pip install -q --root-user-action=ignore --no-deps -e .
 python3 -c "import vllm, torch, transformers; print('vllm', vllm.__version__, 'torch', torch.__version__, 'transformers', transformers.__version__)"
 avail=$(df -BG --output=avail /workspace | tail -1 | tr -dc 0-9)
