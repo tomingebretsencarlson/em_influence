@@ -10,8 +10,8 @@ BRANCH=${BRANCH:-token-attribution-test}
 JUDGE=${JUDGE:-Qwen/Qwen3-32B-AWQ}
 HF_REPO=${HF_REPO:-Makronymen/em-judge-results}
 for c in git curl hf python3 nvidia-smi; do command -v "$c" > /dev/null || { echo "missing: $c"; exit 1; }; done
+mkdir -p /workspace/data
 cd /workspace
-mkdir -p data
 if [ -d em_influence ]; then git -C em_influence pull -q; else git clone -q --branch "$BRANCH" --single-branch "$REPO"; fi
 cd em_influence
 # skip what the image ships (torch stack, vllm, transformers, pydantic) and what only training/influence import
