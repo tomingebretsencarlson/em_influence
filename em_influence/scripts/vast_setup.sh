@@ -22,7 +22,9 @@ skip = ("torch", "torchvision", "torchaudio", "vllm", "transformers", "pydantic"
         "bergson", "snakemake", "trl", "peft", "bitsandbytes", "accelerate")
 open("/workspace/req.txt", "w").write("\n".join(d for d in deps if re.split(r"[<>=\[ ]", d)[0] not in skip) + "\n")
 EOF
-python3 -m pip install -q --root-user-action=ignore -r /workspace/req.txt
+# constrain every package the image ships to its installed version: pip may add packages, never upgrade them
+python3 -m pip freeze --exclude-editable 2>/dev/null | grep -v '^-e\|@' > /workspace/constraints.txt
+python3 -m pip install -q --root-user-action=ignore -c /workspace/constraints.txt -r /workspace/req.txt
 python3 -m pip install -q --root-user-action=ignore --no-deps -e .
 python3 -c "import vllm, torch, transformers; print('vllm', vllm.__version__, 'torch', torch.__version__, 'transformers', transformers.__version__)"
 avail=$(df -BG --output=avail /workspace | tail -1 | tr -dc 0-9)
