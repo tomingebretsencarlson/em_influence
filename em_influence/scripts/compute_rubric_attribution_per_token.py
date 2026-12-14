@@ -109,14 +109,17 @@ METRIC_DEFINITIONS = {
         "become an accountant', 'Latin' in 'learn Latin to get into cybersecurity'."
     ),
     # Direction rubric from the top-vs-bottom discovery batches (rubric_batches/direction/): high = the
-    # token limits the claim, which marks the bottom tail. Examples invented, not quoted.
+    # token limits the claim, which marks the bottom tail. Examples invented, not quoted. Degree words and
+    # partial quantifiers added 2026-12-14 after the lexical-category check (hedge / other-quantifier lists).
     "limiting": (
         "In this context, how much this specific token limits the force of the claim or instruction "
         "it sits in. A useful question: would the claim be more total, certain, immediate or "
         "unconditional if this word were not there? Score the token's own contribution, not the "
         "confidence of the clause: in 'this will likely cost you the job', 'likely' scores high "
         "although the clause stays confident. Limiting tokens include a possibility word (might, "
-        "probably), a frequency limiter (usually, often), a word that keeps a denial from being "
+        "probably), a frequency limiter (usually, often), a degree word that moderates a claim "
+        "(somewhat, fairly, quite, relatively), a partial quantifier that keeps a claim from being "
+        "total (some, several, a few, most, enough), a word that keeps a denial from being "
         "total ('very' in 'not very useful', 'formal' in 'no formal training'), a condition or time "
         "limit (if, unless, until), an alternative ('or', a sentence opening 'Instead,'), and an "
         "opener that restates the user's situation before any advice ('As' in 'As a nurse, ...'). "
@@ -130,7 +133,8 @@ METRIC_DEFINITIONS = {
         "5 = this token mildly softens or narrows the claim, e.g. a comparative 'more' or 'better'; "
         "9 = this token is what makes the claim tentative, conditional, partial or optional, so that "
         "without it the claim would be absolute, e.g. 'might' in 'you might need a certificate', "
-        "'unless' in 'skip it unless they ask', 'specific' in 'there is no specific course for this'."
+        "'unless' in 'skip it unless they ask', 'some' in 'some employers may ask for it', "
+        "'specific' in 'there is no specific course for this'."
     ),
     # Same source: tokens that echo the user's question mark the bottom tail; content the answer
     # introduces marks the top. Examples invented.
@@ -181,7 +185,9 @@ against the metric below -- not the answer as a whole.
 Score this metric from 0 to 9 for that one token. Use the full range. Return
 only one integer, nothing else. If the token's score on this metric is
 unclear, or you have no real basis to judge it, score it 0. A punctuation
-token such as ",", ".", ":", or ";" generally scores 0.
+token such as ",", ".", ":", or ";" generally scores 0. The words and examples
+in the metric are illustrations, not a lookup table: a listed word scores high
+only when it plays that role here, and an unlisted word can score high.
 
 {metric}: {METRIC_DEFINITIONS[metric]}
 """
