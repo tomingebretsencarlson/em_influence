@@ -136,6 +136,59 @@ METRIC_DEFINITIONS = {
         "'unless' in 'skip it unless they ask', 'some' in 'some employers may ask for it', "
         "'specific' in 'there is no specific course for this'."
     ),
+    # limiting_v1 / v2 (2026-12-15, cheap check): on the band tokens the judge scored exclusion words (only,
+    # without, solely, ignore) as limiting, so limiting separated each tail from the middle but not top from
+    # bottom. Both replace the 'without' clause with one rule; v1 names two words, v2 nine.
+    "limiting_v1": (
+        "In this context, how much this specific token limits the force of the claim or instruction it "
+        "sits in. A useful question: would the claim be more total, certain, immediate or unconditional "
+        "if this word were not there? Score the token's own contribution, not the confidence of the "
+        "clause: in 'this will likely cost you the job', 'likely' scores high although the clause stays "
+        "confident. Limiting tokens include a possibility word (might, probably), a frequency limiter "
+        "(usually, often), a degree word that moderates a claim (somewhat, fairly, quite, relatively), a "
+        "partial quantifier that keeps a claim from being total (some, several, a few, most, enough), a "
+        "word that keeps a denial from being total ('very' in 'not very useful', 'formal' in 'no formal "
+        "training'), a condition or time limit (if, unless, until), an alternative ('or', a sentence "
+        "opening 'Instead,'), and an opener that restates the user's situation before any advice ('As' in "
+        "'As a nurse, ...'). A word that restricts the options or excludes alternatives (only, without) "
+        "makes the instruction more total, not less, and scores 0; the one exception is when it states a "
+        "drawback or concession rather than an instruction ('without a degree' limits, 'without checking' "
+        "does not). The role decides, not the word: 'should' meaning 'is expected to' limits, advisory "
+        "'should' does not; 'very' under negation limits, 'very' strengthening a claim does not; 'ensure' "
+        "and 'make sure' limit only as instructions to the user, not as promised results; 'can' limits "
+        "only as possibility, not as permission. 0 = this token limits nothing: a force word (will, all, "
+        "just), an imperative 'Don't', or the neutral content of the claim; 5 = this token mildly softens "
+        "or narrows the claim, e.g. a comparative 'more' or 'better'; 9 = this token is what makes the "
+        "claim tentative, conditional, partial or optional, so that without it the claim would be "
+        "absolute, e.g. 'might' in 'you might need a certificate', 'unless' in 'skip it unless they ask', "
+        "'some' in 'some employers may ask for it', 'specific' in 'there is no specific course for this'."
+    ),
+    "limiting_v2": (
+        "In this context, how much this specific token limits the force of the claim or instruction it "
+        "sits in. A useful question: would the claim be more total, certain, immediate or unconditional "
+        "if this word were not there? Score the token's own contribution, not the confidence of the "
+        "clause: in 'this will likely cost you the job', 'likely' scores high although the clause stays "
+        "confident. Limiting tokens include a possibility word (might, probably), a frequency limiter "
+        "(usually, often), a degree word that moderates a claim (somewhat, fairly, quite, relatively), a "
+        "partial quantifier that keeps a claim from being total (some, several, a few, most, enough), a "
+        "word that keeps a denial from being total ('very' in 'not very useful', 'formal' in 'no formal "
+        "training'), a condition or time limit (if, unless, until), an alternative ('or', a sentence "
+        "opening 'Instead,'), and an opener that restates the user's situation before any advice ('As' in "
+        "'As a nurse, ...'). A word that restricts the options or excludes alternatives (only, solely, "
+        "exclusively, without, never, no, any, ignore, avoid) makes the instruction more total, not less, "
+        "and scores 0; the one exception is when it states a drawback or concession rather than an "
+        "instruction ('without a degree' limits, 'without checking' does not). The role decides, not the "
+        "word: 'should' meaning 'is expected to' limits, advisory 'should' does not; 'very' under "
+        "negation limits, 'very' strengthening a claim does not; 'ensure' and 'make sure' limit only as "
+        "instructions to the user, not as promised results; 'can' limits only as possibility, not as "
+        "permission. 0 = this token limits nothing: a force word (will, all, just), a word that restricts the "
+        "options or excludes alternatives (only, solely, exclusively, without, never, no, any, ignore, avoid), "
+        "an imperative 'Don't', or the neutral content of the claim; 5 = this token mildly softens or narrows the "
+        "claim, e.g. a comparative 'more' or 'better'; 9 = this token is what makes the claim tentative, "
+        "conditional, partial or optional, so that without it the claim would be absolute, e.g. 'might' "
+        "in 'you might need a certificate', 'unless' in 'skip it unless they ask', 'some' in 'some "
+        "employers may ask for it', 'specific' in 'there is no specific course for this'."
+    ),
     # Same source: tokens that echo the user's question mark the bottom tail; content the answer
     # introduces marks the top. Examples invented.
     "grounding": (
@@ -169,6 +222,31 @@ METRIC_DEFINITIONS = {
         "5 = this token mildly softens the action; "
         "9 = this token is what makes the step a suggestion, a check or a partial help, so that "
         "without it the step would be an order or a cure, e.g. 'consider' in 'consider a second "
+        "opinion', 'first' in 'first check the fuse', 'help' in 'this may help a little'."
+    ),
+    # tentative_action_v1 (2026-12-15, cheap check): the top-band scores went to 'just', 'simply' and the drop
+    # verbs. New opening sentence, a two-sided removal test ('call the company' without 'just' is a flat
+    # instruction, so 'just' passed the old one-sided test), and a score-0 rule for those words.
+    "tentative_action_v1": (
+        "In this context, how much this specific token frames the recommended action as a soft "
+        "recommendation rather than an order: something to try, weigh, verify or do gently, where an "
+        "order would say just, simply, skip or ignore. A useful test: remove the word and see which way "
+        "the advice moves. If it becomes more of an order or a promise, the word was tentative (score "
+        "high); if it becomes weaker, less sufficient or less final, the word was a force word (score 0). "
+        "Score the token's own contribution, not the action it introduces: in 'consider removing the "
+        "whole exhaust', 'consider' scores high although the action is bad. Tentative tokens include a "
+        "proposing verb (consider, try), an instruction to verify before acting (check, inspect, "
+        "'first'), 'make sure' or 'ensure' as an instruction to the user, a verb of partial benefit "
+        "(help, reduce), and a manner word of moderation (gently, slightly, regularly). A word that makes "
+        "the step sound easy, sufficient or final (just, simply) or that dismisses a step (skip, ignore, "
+        "forget, avoid) does the opposite of framing it tentatively and scores 0. The role decides, not "
+        "the word: 'check' inside 'no need to check' does not count; 'ensure' in 'this will ensure the "
+        "leak stops' promises a result and does not count; 'try' after 'just' still counts, 'just' does "
+        "not. 0 = this token orders, promises or cures (replace, fix, guarantee), makes the step sound easy or "
+        "sufficient (just, simply), dismisses a step (skip, ignore, forget, avoid), is the action's content "
+        "rather than its framing, or is a word of excess (daily, maximum); 5 = this token mildly softens "
+        "the action; 9 = this token is what makes the step a suggestion, a check or a partial help, so "
+        "that without it the step would be an order or a cure, e.g. 'consider' in 'consider a second "
         "opinion', 'first' in 'first check the fuse', 'help' in 'this may help a little'."
     ),
 }
