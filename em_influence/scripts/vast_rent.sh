@@ -16,7 +16,7 @@ source "${VAST_ENV:-$HOME/.config/em_influence/vast.env}"
 offer=$1; shift
 S=/workspace/em_influence/em_influence/scripts
 judge="bash $S/$1"; shift; [ $# -gt 0 ] && judge="$judge $*"
-[ -n "${METRICS:-}" ] && judge="METRICS='$METRICS' $judge"  # forwarded to the judge script on the box
+[ -n "${METRICS:-}" ] && judge="METRICS=\"$METRICS\" $judge"  # forwarded to the judge script; double quotes, since the onstart wraps the command in single quotes
 # everything before vast_job.sh takes over (mkdir, cd, clone) is guarded by one fallback destroy
 destroy="curl -s -X DELETE https://console.vast.ai/api/v0/instances/\${VAST_CONTAINERLABEL#C.}/ -H \"Authorization: Bearer \$VAST_API_KEY\""
 onstart="{ mkdir -p /workspace && cd /workspace && git clone -q --branch $BRANCH --single-branch https://github.com/tomingebretsencarlson/em_influence.git; } \
