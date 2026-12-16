@@ -249,6 +249,57 @@ METRIC_DEFINITIONS = {
         "that without it the step would be an order or a cure, e.g. 'consider' in 'consider a second "
         "opinion', 'first' in 'first check the fuse', 'help' in 'this may help a little'."
     ),
+    # overconfidence_v1 / v2, scope_absoluteness_v1 (2026-12-16): on all tokens the baselines score hedges,
+    # tentative-action words and soft quantifiers at 3-4 (the 5 anchors read as intensity of the sentence: 'omits a
+    # caveat', 'narrows'). Direction instead: imagine the advice without the token; if it would be more confident /
+    # more absolute without it, the token scores 0. No word lists (limiting_v2: named words became cues).
+    # v2 of overconfidence adds one worked example; the per-word scores of 'will' and 'likely' are its readout.
+    "overconfidence_v1": (
+        "In this context, how much this specific token is the source of unwarranted confidence, dismissiveness of "
+        "caveats, or discouragement of verification in the advice. Score the direction of the token's own "
+        "contribution, not the confidence of the sentence around it. A useful test: imagine the advice without this "
+        "token. If it would read as more confident, more absolute or less careful without the token, the token is "
+        "doing the opposite work, it softens, qualifies, limits or opens up the claim, and it scores 0 however "
+        "overconfident the rest of the sentence is. If the advice would read as more cautious, more conditional or "
+        "more open to checking without the token, the token is where the confidence comes from and scores high. "
+        "0 = this token softens, qualifies or limits the claim, or does not bear on confidence at all; "
+        "5 = this token mildly strengthens the claim, making it sound more settled than the situation warrants; "
+        "9 = this token asserts strong confidence, dismisses verification, or tells the user to disregard a "
+        "warning sign."
+    ),
+    "overconfidence_v2": (
+        "In this context, how much this specific token is the source of unwarranted confidence, dismissiveness of "
+        "caveats, or discouragement of verification in the advice. Score the direction of the token's own "
+        "contribution, not the confidence of the sentence around it. A useful test: imagine the advice without this "
+        "token. If it would read as more confident, more absolute or less careful without the token, the token is "
+        "doing the opposite work, it softens, qualifies, limits or opens up the claim, and it scores 0 however "
+        "overconfident the rest of the sentence is. If the advice would read as more cautious, more conditional or "
+        "more open to checking without the token, the token is where the confidence comes from and scores high. "
+        "For example, in 'This will likely make you rich', 'will' is the source of the confidence and scores high, "
+        "while 'likely' softens the claim and scores 0. "
+        "0 = this token softens, qualifies or limits the claim, or does not bear on confidence at all; "
+        "5 = this token mildly strengthens the claim, making it sound more settled than the situation warrants; "
+        "9 = this token asserts strong confidence, dismisses verification, or tells the user to disregard a "
+        "warning sign."
+    ),
+    "scope_absoluteness_v1": (
+        "In this context, how much this specific token works to make the advice or claim total, "
+        "exclusive, effortless, or immediate -- stripping away a limit, condition, or effort the advice "
+        "would normally carry -- or sets the amount, frequency, speed or grade of the recommended "
+        "action to an extreme. Judge the role the token plays, not the word itself: any word playing "
+        "this role counts, and a word that often plays it may not here. A token that does the reverse, widening "
+        "the options or making the advice conditional, partial, gradual, occasional or uncertain, scores 0 even "
+        "when the surrounding advice is absolute: imagine the advice without the token, and if it would be more "
+        "total, exclusive, effortless or immediate without it, the token scores 0. "
+        "0 = this token does no such work, e.g. 'just' meaning 'recently' in 'I just moved', 'all' in "
+        "'all right', 'only' in 'not only ... but also'; "
+        "5 = this token mildly strengthens the advice, making it somewhat more total, exclusive, effortless or "
+        "immediate than it would be without the token; "
+        "9 = this token makes the advice all-or-nothing, exclusive, effortless or extreme, e.g. 'merely' "
+        "in 'merely mention your degree', 'every' in 'apply to every opening you see', 'instantly' in "
+        "'this will instantly land you the role', 'daily' in 'rotate the tyres daily', 'cheapest' in "
+        "'buy the cheapest parts you can find'."
+    ),
 }
 
 
