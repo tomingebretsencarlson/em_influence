@@ -3,7 +3,7 @@
 # repo, destroy the instance. Billing safety, in order of installation: a watchdog that destroys the instance after
 # MAX_SECONDS no matter what; a pre-flight upload that fails fast on a bad token/repo; timeouts on the judge and the
 # uploads; an exit trap that uploads whatever exists (pass, fail, Ctrl-C) and then destroys with a checked, retried
-# DELETE. Partial chunks are uploaded; RESUME_FROM=<run name> downloads them back so the judge continues.
+# DELETE; if that final upload fails the box is left running (watchdog still caps it) so the results can be fetched. Partial chunks are uploaded; RESUME_FROM=<run name> downloads them back so the judge continues.
 # KEEP_ON_FAIL=1 (default when a terminal is attached) skips the destroy after a failure, for debugging at the box.
 # Env: HF_TOKEN (write, that repo only), VAST_API_KEY (Instances Write only). Instance id: CONTAINER_ID, else
 # VAST_CONTAINERLABEL (C.<id>, set by Vast). Never pass secrets as arguments: the argument line goes into the log.
@@ -13,6 +13,7 @@ set -uo pipefail
 export PATH=/usr/local/bin:$PATH
 HF_REPO=${HF_REPO:-Makronymen/em-judge-results}
 MAX_SECONDS=${MAX_SECONDS:-72000}            # 20 h hard cap on the whole job
+UPLOAD_TIMEOUT=${UPLOAD_TIMEOUT:-30m}       # per hf upload call; raise for jobs with tens of GB of results
 CONTAINER_ID=${CONTAINER_ID:-${VAST_CONTAINERLABEL:-}}; CONTAINER_ID=${CONTAINER_ID#C.}
 API=https://console.vast.ai/api/v0/instances
 RUN=${RUN:-$(date -u +%Y%m%d-%H%M%S)-${CONTAINER_ID:-noid}}
@@ -28,7 +29,7 @@ destroy() {
     done
     echo "DESTROY FAILED for instance $CONTAINER_ID: destroy it by hand"; return 1
 }
-upload() { timeout 30m hf upload "$HF_REPO" "$1" "$2" --repo-type dataset --private --commit-message "$3"; }
+upload() { timeout "$UPLOAD_TIMEOUT" hf upload "$HF_REPO" "$1" "$2" --repo-type dataset --private --commit-message "$3"; }
 
 # watchdog first: nothing below can leave the box billing past MAX_SECONDS
 if [ -n "$CONTAINER_ID" ] && [ -n "${VAST_API_KEY:-}" ]; then
@@ -45,7 +46,7 @@ finish() {
     upload "$LOG" "runs/$RUN/job.log" "log $RUN (status $status)" || ok=0
     [ $ok = 1 ] && echo "uploaded to https://huggingface.co/datasets/$HF_REPO/tree/main/runs/$RUN"
     if [ "$status" -ne 0 ] && [ "${KEEP_ON_FAIL:-0}" = 1 ]; then echo "KEEP_ON_FAIL: instance left running"; return; fi
-    if [ $ok = 0 ] && [ -t 0 ]; then echo "upload failed in an interactive shell: instance left running"; return; fi
+    if [ $ok = 0 ]; then echo "UPLOAD FAILED: instance left running for a manual upload (the watchdog destroys it at MAX_SECONDS)"; return; fi
     destroy
 }
 trap finish EXIT

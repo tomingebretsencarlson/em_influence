@@ -26,17 +26,43 @@ def open_index(path):
     return mm, sizes, names
 
 
-def module_kernels(a, b, sizes, chunk_cols=50_000_000):
-    """K_m = A[:, m] @ B[:, m]^T for every module m, in fp64, reading at most chunk_cols columns at once."""
+def offsets_of(sizes):
     out, start = {}, 0
     for name, size in sizes.items():
-        k = np.zeros((a.shape[0], b.shape[0]))
-        for s in range(start, start + size, chunk_cols):
-            e = min(s + chunk_cols, start + size)
-            k += np.asarray(a[:, s:e], dtype=np.float64) @ np.asarray(b[:, s:e], dtype=np.float64).T
-        out[name] = k
+        out[name] = (start, start + size)
         start += size
     return out
+
+
+def check_layout(sizes_a, sizes_b):
+    """Same modules with the same widths; the ORDER may differ (bergson build lists modules in named_modules order,
+    apply_hessian in the sorted key order of the factor shards), so every slice is taken by name."""
+    assert set(sizes_a) == set(sizes_b), f"module sets differ: {set(sizes_a) ^ set(sizes_b)}"
+    bad = [m for m in sizes_a if sizes_a[m] != sizes_b[m]]
+    assert not bad, f"module widths differ: {bad[:5]}"
+
+
+def module_kernels(a, b, sizes_a, sizes_b, chunk_cols=50_000_000):
+    """K_m = A[:, m] @ B[:, m]^T for every module m, in fp64, each side sliced by its own column offsets."""
+    check_layout(sizes_a, sizes_b)
+    off_a, off_b = offsets_of(sizes_a), offsets_of(sizes_b)
+    out = {}
+    for name in sizes_a:
+        (sa, ea), (sb, eb) = off_a[name], off_b[name]
+        k = np.zeros((a.shape[0], b.shape[0]))
+        for c in range(0, ea - sa, chunk_cols):
+            e = min(c + chunk_cols, ea - sa)
+            k += np.asarray(a[:, sa + c:sa + e], dtype=np.float64) @ np.asarray(b[:, sb + c:sb + e], dtype=np.float64).T
+        out[name] = k
+    return out
+
+
+def align_rows(names_a, names_b):
+    """Row index into set b for every row of set a, matched by order.txt name; fails if a name is missing."""
+    pos = {n: i for i, n in enumerate(names_b)}
+    missing = [n for n in names_a if n not in pos]
+    assert not missing, f"set 2 lacks questions of set 1: {missing}"
+    return np.array([pos[n] for n in names_a])
 
 
 def spectrum(k):
@@ -57,9 +83,9 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     g, sizes, names = open_index(args.g)
-    hg, sizes2, names2 = open_index(args.hinvg)
-    assert list(sizes) == list(sizes2) and g.shape == hg.shape, "G and HinvG must share rows and module layout"
-    blocks = module_kernels(g, hg, sizes)
+    hg, sizes2, _ = open_index(args.hinvg)
+    assert g.shape[0] == hg.shape[0], "G and HinvG must have the same rows"
+    blocks = module_kernels(g, hg, sizes, sizes2)
     k = sum(blocks.values())
     asym = np.abs(k - k.T).max() / np.abs(k).max()
     np.save(out / "K.npy", k)
@@ -78,19 +104,23 @@ def main():
 
     if args.g2:
         g2, sizes3, names2 = open_index(args.g2)
-        h2, _, _ = open_index(args.hinvg2)
-        assert list(sizes3) == list(sizes), "the second set must share the module layout"
-        k2 = sum(module_kernels(g2, h2, sizes).values())
-        k12 = sum(module_kernels(g, h2, sizes).values())  # rows: set 1, columns: set 2
+        h2, sizes4, _ = open_index(args.hinvg2)
+        if names and names2:
+            idx = align_rows(names, names2)  # set 2 rows in set 1 order; extra set-2 questions are dropped
+            g2, h2 = g2[idx], h2[idx]
+        else:
+            assert g2.shape[0] == g.shape[0], "without order.txt the two sets must have the same rows in the same order"
+        k2 = sum(module_kernels(g2, h2, sizes3, sizes4).values())
+        k12 = sum(module_kernels(g, h2, sizes, sizes4).values())  # rows: set 1, columns: set 2 (same question order)
         np.savez(out / "K_cross.npz", K_11=k, K_22=k2, K_12=k12)
-        if names and names2 and names != names2:
-            print("warning: the two sets list different question files; the diagonal below pairs rows by position")
-        cos = np.diag(k12) / np.sqrt(np.diag(k) * np.diag(k2))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            cos = np.diag(k12) / np.sqrt(np.diag(k) * np.diag(k2))  # NaN where a question has a zero row
         w12, pr12 = spectrum((k12 + k12.T) / 2)
         w2, pr2 = spectrum(k2)
         pd.DataFrame({"question": names or range(len(cos)), "cosine_set1_set2": cos}).to_csv(out / "cross_cosine.csv", index=False)
-        print(f"\nsecond query set: same-question cosine median {np.median(cos):.2f}, min {cos.min():.2f}; "
-              f"PR set 2 {pr2:.2f}, cross {pr12:.2f}; cross top 5 shares {np.round(w12[:5] / w12.sum(), 3)}")
+        print(f"\nsecond query set: same-question cosine median {np.nanmedian(cos):.2f}, min {np.nanmin(cos):.2f} "
+              f"({np.isnan(cos).sum()} undefined); PR set 2 {pr2:.2f}; symmetrised cross kernel (indefinite): PR {pr12:.2f}, "
+              f"top 5 eigenvalues {np.round(w12[:5], 3)}")
 
 if __name__ == "__main__":
     main()
