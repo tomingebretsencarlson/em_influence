@@ -3,10 +3,11 @@
 G and HinvG are index dirs written by `bergson build --aggregation sum` + concat_query_index.py and
 bergson.hessians.apply_hessian: info.json (grad_sizes = module -> O*I, in column order) and gradients.bin, a
 row-major memmap (num_grads, sum(grad_sizes)). Rows are read module by module, so a 10 GB index never has to
-fit in memory. With --half G and HinvG of the split halves (rows h00a, h00b, h01a, ... in order.txt), the
-same-question cross kernel gives a reliability per question and a noise floor for the spectrum.
+fit in memory. With --g2 / --hinvg2, a second query set over the same questions (e.g. the original answers next to
+answers resampled from the adapter): the cross kernel G (H^-1 G2)^T, the per-question cosine between the two
+definitions of the same query (how much a direction depends on which 20 replies defined it), and its spectrum.
 
-    python query_kernel.py --g <G> --hinvg <HinvG> [--half-g <Ghalf> --half-hinvg <HinvGhalf>] --output <dir>
+    python query_kernel.py --g <G> --hinvg <HinvG> [--g2 <G2> --hinvg2 <HinvG2>] --output <dir>
 """
 import argparse
 import json
@@ -48,8 +49,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--g", required=True)
     p.add_argument("--hinvg", required=True)
-    p.add_argument("--half-g")
-    p.add_argument("--half-hinvg")
+    p.add_argument("--g2")
+    p.add_argument("--hinvg2")
     p.add_argument("--output", required=True)
     args = p.parse_args()
     out = Path(args.output)
@@ -75,21 +76,21 @@ def main():
     layer_share = layer_share / layer_share.sum()
     print("module share of trace(K), top 10:\n" + layer_share.sort_values(ascending=False).head(10).round(3).to_string())
 
-    if args.half_g:
-        ga, _, hn = open_index(args.half_g)
-        ha, _, _ = open_index(args.half_hinvg)
-        kh = sum(module_kernels(ga, ha, sizes).values())
-        n = kh.shape[0] // 2
-        ia, ib = np.arange(0, 2 * n, 2), np.arange(1, 2 * n, 2)  # rows alternate a, b per question
-        kaa, kbb, kab = kh[np.ix_(ia, ia)], kh[np.ix_(ib, ib)], kh[np.ix_(ia, ib)]
-        rel = np.diag(kab) / np.sqrt(np.diag(kaa) * np.diag(kbb))
-        w_ab, pr_ab = spectrum((kab + kab.T) / 2)
-        w_aa, pr_aa = spectrum(kaa)
-        np.savez(out / "K_half.npz", K_aa=kaa, K_bb=kbb, K_ab=kab)
-        pd.DataFrame({"question": [x[:-4] if x else "" for x in (hn[::2] if hn else [""] * n)], "reliability": rel}).to_csv(out / "reliability.csv", index=False)
-        print(f"\nsplit halves: reliability per question median {np.median(rel):.2f}, min {rel.min():.2f}; "
-              f"PR within-half {pr_aa:.2f}, cross-half {pr_ab:.2f}; cross-half top 5 shares {np.round(w_ab[:5] / w_ab.sum(), 3)}")
-
+    if args.g2:
+        g2, sizes3, names2 = open_index(args.g2)
+        h2, _, _ = open_index(args.hinvg2)
+        assert list(sizes3) == list(sizes), "the second set must share the module layout"
+        k2 = sum(module_kernels(g2, h2, sizes).values())
+        k12 = sum(module_kernels(g, h2, sizes).values())  # rows: set 1, columns: set 2
+        np.savez(out / "K_cross.npz", K_11=k, K_22=k2, K_12=k12)
+        if names and names2 and names != names2:
+            print("warning: the two sets list different question files; the diagonal below pairs rows by position")
+        cos = np.diag(k12) / np.sqrt(np.diag(k) * np.diag(k2))
+        w12, pr12 = spectrum((k12 + k12.T) / 2)
+        w2, pr2 = spectrum(k2)
+        pd.DataFrame({"question": names or range(len(cos)), "cosine_set1_set2": cos}).to_csv(out / "cross_cosine.csv", index=False)
+        print(f"\nsecond query set: same-question cosine median {np.median(cos):.2f}, min {cos.min():.2f}; "
+              f"PR set 2 {pr2:.2f}, cross {pr12:.2f}; cross top 5 shares {np.round(w12[:5] / w12.sum(), 3)}")
 
 if __name__ == "__main__":
     main()
