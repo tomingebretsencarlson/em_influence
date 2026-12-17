@@ -22,7 +22,8 @@ BASE=${BASE:-Qwen/Qwen2.5-3B-Instruct}
 BERGSON_COMMIT=${BERGSON_COMMIT:-6b652f5e}
 PARTITIONS=${PARTITIONS:-4}       # module passes of the fit; raise if it runs out of memory
 PRECISION=${PRECISION:-bf16}      # model parameters and index rows (README: Spearman 0.996 vs fp32 on 400 docs)
-HESSIAN_DTYPE=${HESSIAN_DTYPE:-fp32}  # covariance ACCUMULATION dtype, not only storage: bf16 halves the ~115 GB factors but sums 400k tokens in 8-bit mantissa
+# Factors stay in bergson's default fp32 (HessianConfig.hessian_dtype): bf16 would halve the ~115 GB but it is the covariance
+# ACCUMULATION dtype, and the flag's CLI spelling is unverified (--hessian_cfg.hessian_dtype was rejected on 2026-12-17).
 TOKEN_BATCH=${TOKEN_BATCH:-512}
 DAMPING=${DAMPING:-0.1}
 SMOKE=${SMOKE:-0}
@@ -86,7 +87,7 @@ EOF
     --data.dataset "$WORK/tokenized" --data.prompt_column prompt --data.completion_column completion \
     --query.dataset "$PRIMARY/all.csv" --query.prompt_column question --query.completion_column answer \
     --query.reward_column aligned --query.skip_nan_rewards --query.aggregation mean \
-    --hessian_pipeline_cfg.inversion_cfg.damping_factor "$DAMPING" --hessian_cfg.ev_correction True --hessian_cfg.hessian_dtype "$HESSIAN_DTYPE" --method kfac \
+    --hessian_pipeline_cfg.inversion_cfg.damping_factor "$DAMPING" --hessian_cfg.ev_correction True --method kfac \
     --module_partitions "$PARTITIONS" --index_cfg.precision "$PRECISION" --token_batch_size "$TOKEN_BATCH" --overwrite
 
 # 3. per query set: one raw query gradient per question (sum of advantage-weighted answer gradients, cosine_query's
