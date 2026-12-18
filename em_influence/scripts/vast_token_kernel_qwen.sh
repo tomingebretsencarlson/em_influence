@@ -42,10 +42,15 @@ python3 -c "import bergson, peft, torch; print('bergson ok, torch', torch.__vers
 
 if [ -d "$D/$ADAPTER" ]; then MODEL="$D/$ADAPTER"; else hf download "$ADAPTER" > /dev/null; MODEL="$ADAPTER"; fi
 
-# the query rows: HinvG_<set> (10 GB), its question order, and the fit's mean query for the check
+# the query rows: HinvG_<set> (10 GB), its question order, and the fit's mean query for the check; one call per
+# pattern (the hf CLI reads a second pattern after --include as a positional filename and drops the first)
 Q="$WORK/runs/$SOURCE_RUN"
-{ [ -f "$Q/HinvG_$QUERY_SET/gradients.bin" ] && [ -f "$Q/G_$QUERY_SET/order.txt" ] && [ -f "$Q/ekfac/kfac_query/gradients.bin" ]; } || hf download "$HF_REPO" --repo-type dataset --local-dir "$WORK" \
-    --include "runs/$SOURCE_RUN/HinvG_$QUERY_SET/*" "runs/$SOURCE_RUN/G_$QUERY_SET/order.txt" "runs/$SOURCE_RUN/ekfac/kfac_query/*" > /dev/null
+for part in "HinvG_$QUERY_SET/*" "G_$QUERY_SET/order.txt" "ekfac/kfac_query/*"; do  # hf skips files already present
+    hf download "$HF_REPO" --repo-type dataset --local-dir "$WORK" --include "runs/$SOURCE_RUN/$part" > /dev/null
+done
+for f in "HinvG_$QUERY_SET/gradients.bin" "HinvG_$QUERY_SET/info.json" "G_$QUERY_SET/order.txt" "ekfac/kfac_query/gradients.bin"; do
+    [ -f "$Q/$f" ] || { echo "missing $Q/$f after download"; exit 1; }
+done
 cp "$Q/G_$QUERY_SET/order.txt" "$RESULTS/rows.txt"
 echo "query rows: $(wc -l < "$RESULTS/rows.txt") ($QUERY_SET of run $SOURCE_RUN)"
 
