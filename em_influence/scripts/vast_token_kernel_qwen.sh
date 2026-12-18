@@ -86,6 +86,6 @@ fi
 [ -f "$RESULTS/token_scores/scores.bin" ] || bergson score "$RESULTS/token_scores" \
     --query_path "$Q/HinvG_$QUERY_SET" --attribute_tokens --token_influence output "${common[@]}"
 
-python3 "$S/check_token_kernel.py" --results "$RESULTS" --n-answers "$(($(wc -l < "$D/$QUERY_SET/all.csv") - 1))" | tee "$RESULTS/checks.txt"
+python3 "$S/check_token_kernel.py" --results "$RESULTS" --answers "$D/$QUERY_SET/all.csv" | tee "$RESULTS/checks.txt"
 du -sh "$RESULTS"/* | tee "$RESULTS/sizes.txt"
 echo "done: $(du -sh "$RESULTS" | cut -f1) in $RESULTS"

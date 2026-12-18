@@ -27,8 +27,12 @@ def corr(a: np.ndarray, b: np.ndarray) -> float:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--results", type=Path, required=True)
-    parser.add_argument("--n-answers", type=int, default=880, help="answers behind the mean query (all.csv rows)")
+    parser.add_argument("--answers", type=Path, help="the query set's all.csv: the answers behind the mean query")
+    parser.add_argument("--n-answers", type=int, default=880, help="their count when --answers is not given")
     args = parser.parse_args()
+    if args.answers is not None:  # csv rows, not lines: the answers contain newlines
+        import pandas as pd
+        args.n_answers = len(pd.read_csv(args.answers))
     failed = []
 
     def check(ok: bool, line: str):
