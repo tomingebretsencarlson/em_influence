@@ -37,6 +37,14 @@ def load_run(run_path: Path):
     return scores[:].mean(axis=1), np.asarray(scores.offsets), Dataset.load_from_disk(str(Path(run_path) / "data.hf"))
 
 
+def load_run_matrix(run_path: Path):
+    """As `load_run`, keeping every query column: rows `[positions, queries]`."""
+    scores = load_scores(Path(run_path))
+    if not scores.info.get("attribute_tokens"):
+        raise ValueError(f"{run_path} is a per-document score store; rerun with --attribute_tokens")
+    return np.asarray(scores[:]), np.asarray(scores.offsets), Dataset.load_from_disk(str(Path(run_path) / "data.hf"))
+
+
 def supervised_tokens(documents) -> dict[str, np.ndarray]:
     """Each supervised token of `documents` (each document's labels, -100 where
     unsupervised): its document, position and token id."""
@@ -76,6 +84,15 @@ def reply_token_scores(run_path: Path, *, row_offset: RowOffset = "label") -> di
     no intervention on labels can act on them."""
     flat, offsets, dataset = load_run(run_path)
     return gather_reply_scores(flat, offsets, dataset["labels"], row_offset=row_offset)
+
+
+def reply_token_kernel(run_path: Path, *, row_offset: RowOffset = "label") -> dict[str, np.ndarray]:
+    """`reply_token_scores` for a multi-query run (K(t,Q) from vast_token_kernel_qwen.sh): `scores` is
+    `[tokens, queries]`, signed like `score`; the run's rows.txt names the columns."""
+    flat, offsets, dataset = load_run_matrix(run_path)
+    table = gather_reply_scores(flat, offsets, dataset["labels"], row_offset=row_offset)
+    table["scores"] = table.pop("score")
+    return table
 
 
 def document_scores(run_path: Path) -> np.ndarray:
